@@ -452,6 +452,12 @@ static const BeamRow kBeamRows[] = {
     {"beam.damage.damage.push_force", "DamageInfo", 0x24, HF_TYPE_U32, 1},
 };
 
+typedef struct { const char* unit; const char* damage[3]; } BeamDamageNames;
+static const BeamDamageNames kBeamDamage[] = {
+    {"giblett/laser_bushwhacker/laser_bushwhacker", {"giblett/laser_bushwhacker/beam_damage", "giblett/laser_bushwhacker/single_damage", NULL}},
+    {"giblett/laser_dmr/laser_dmr", {"giblett/laser_dmr/beam_damage", NULL, NULL}},
+};
+
 static void ApplyBeamWeapon(const char* unit, const cJSON* values, int final, Tally* t)
 {
     int count = cJSON_GetArraySize(values);
@@ -465,21 +471,43 @@ static void ApplyBeamWeapon(const char* unit, const cJSON* values, int final, Ta
         return;
     }
     if (!final) return;
-    uint64_t beam = 0, damage = 0;
-    int haveDamage = ReadU32("BeamWeaponComponentData", entity, 0, &beam) && beam && ReadU32("BeamSettings", beam, 0x0C, &damage) && damage;
-    if (haveDamage) LOG("mod content: %s beam type %llu, damage id %llu", unit, (unsigned long long)beam, (unsigned long long)damage);
+    /* The lasers add their own damage rows (add_damage) and fire them through a hooked beam type, so the weapon's record does not
+     * lead to them; they are found by the names the laser mods gave them (find, HF_KIND_DAMAGE). Every row named is edited. */
+    uint64_t ids[3] = {0, 0, 0};
+    int nids = 0;
+    for (size_t i = 0; i < sizeof kBeamDamage / sizeof kBeamDamage[0]; i++)
+    {
+        if (strcmp(kBeamDamage[i].unit, unit)) continue;
+        for (int j = 0; j < 3 && kBeamDamage[i].damage[j]; j++)
+        {
+            uint64_t id = g_hf->find(HF_KIND_DAMAGE, kBeamDamage[i].damage[j]);
+            LOG("mod content: %s damage row %s -> id %llu", unit, kBeamDamage[i].damage[j], (unsigned long long)id);
+            if (id) ids[nids++] = id;
+        }
+    }
     const cJSON* v;
     cJSON_ArrayForEach(v, values)
     {
         const BeamRow* use = NULL;
         for (size_t i = 0; i < sizeof kBeamRows / sizeof kBeamRows[0]; i++) if (!strcmp(kBeamRows[i].key, v->string)) use = &kBeamRows[i];
         if (!use || !cJSON_IsNumber(v)) { LOG("mod content: %s has no field %s; skipped", unit, v->string); t->missing++; continue; }
-        if (use->damage && !haveDamage) { LOG("mod content: %s beam damage is not readable; %s skipped", unit, use->key); t->missing++; continue; }
         HfField field = {use->component, LAYOUT, use->offset, 4, use->type, 0};
         HfValue hv = {use->type, v->valuedouble, 0};
-        uint64_t target_entity = use->damage ? damage : entity;
-        if (g_hf->set_live(g_mod, target_entity, &field, &hv, use->damage ? HF_LIVE_SHARED : 0)) { t->applied++; LOG("mod content: %s %s = %g", unit, use->key, v->valuedouble); }
-        else { t->refused++; LOG("mod content: %s %s = %g refused (%s)", unit, use->key, v->valuedouble, g_hf->last_log(g_mod)); }
+        if (!use->damage)
+        {
+            if (g_hf->set_live(g_mod, entity, &field, &hv, 0)) { t->applied++; LOG("mod content: %s %s = %g", unit, use->key, v->valuedouble); }
+            else { t->refused++; LOG("mod content: %s %s = %g refused (%s)", unit, use->key, v->valuedouble, g_hf->last_log(g_mod)); }
+            continue;
+        }
+        if (!nids) { LOG("mod content: %s beam damage rows were not found; %s skipped", unit, use->key); t->missing++; continue; }
+        int ok = 0;
+        for (int k = 0; k < nids; k++)
+        {
+            if (g_hf->set_live(g_mod, ids[k], &field, &hv, HF_LIVE_SHARED)) ok++;
+            else LOG("mod content: %s %s = %g refused on damage %llu (%s)", unit, use->key, v->valuedouble, (unsigned long long)ids[k], g_hf->last_log(g_mod));
+        }
+        if (ok) { t->applied++; LOG("mod content: %s %s = %g (%d damage row(s))", unit, use->key, v->valuedouble, ok); }
+        else t->refused++;
     }
 }
 
