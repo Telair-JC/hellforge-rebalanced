@@ -188,6 +188,7 @@ static const DirectComponent kDirect[] = { /* component_sizes.h / registry.c kSl
     {"WeaponDataComponentData", 236, 730, 1232},
     {"WeaponReloadComponentData", 113, 498, 80},
     {"WeaponRoundsComponentData", 117, 50, 136},
+    {"LoadoutEntryComponentData", 29, 386, 32}, /* the armory's entry: HellForge refuses a mod weapon's, so the Legacy's is written here */
 };
 typedef struct { const DirectComponent* c; uint64_t entity, base; uint16_t offset; uint8_t type; uint32_t bytes; char what[96]; int written; } Direct;
 #define MAX_DIRECT 64
@@ -239,6 +240,40 @@ static int QueueDirect(const PageRow* row, uint64_t ref, double value, const cha
     return 0;
 }
 
+/* Whether `record` of c's table is named by exactly one index row (a record of its own, not one the vanilla weapon shares). */
+static int OnlyOwner(const DirectComponent* c, uint32_t record)
+{
+    uintptr_t state = 0, table = 0;
+    if (!Peek(g_game + STATE_GLOBAL, &state, 8) || !Peek(state + TABLES + 8u * c->index, &table, 8) || !table) return 0;
+    int owners = 0;
+    for (uint32_t i = 0; i < c->slots; i++)
+    {
+        uint8_t row[16];
+        uint64_t key;
+        uint32_t r;
+        if (!Peek(table + (uintptr_t)i * 16u, row, 16)) return 0;
+        memcpy(&key, row, 8); memcpy(&r, row + 8, 4);
+        if (key != 0 && r == record) owners++;
+    }
+    return owners == 1;
+}
+
+/* Queues a direct write of `value` at `offset` of the mod weapon's own record in c: 1 when queued. */
+static int QueueOwn(const char* component, uint64_t entity, uint16_t offset, uint32_t value, const char* what)
+{
+    if (g_directCount >= MAX_DIRECT) return 0;
+    for (size_t i = 0; i < sizeof kDirect / sizeof kDirect[0]; i++)
+    {
+        if (strcmp(kDirect[i].name, component)) continue;
+        Direct* d = &g_direct[g_directCount++];
+        memset(d, 0, sizeof *d);
+        d->c = &kDirect[i]; d->entity = entity; d->base = 0; d->offset = offset; d->type = HF_TYPE_U32; d->bytes = value;
+        snprintf(d->what, sizeof d->what, "%s", what);
+        return 1;
+    }
+    return 0;
+}
+
 /* Writes each queued value where the record does not hold it yet. */
 static void DirectTick(void)
 {
@@ -249,11 +284,11 @@ static void DirectTick(void)
         uint32_t mine = 0, theirs = 0, now = 0;
         uintptr_t record = RecordAt(d->c, d->entity, &mine);
         if (!record) { missing++; continue; }
-        if (!RecordAt(d->c, d->base, &theirs) || theirs == mine) { unsafe++; continue; } /* shared with the vanilla weapon */
+        if (d->base ? (!RecordAt(d->c, d->base, &theirs) || theirs == mine) : !OnlyOwner(d->c, mine)) { unsafe++; continue; } /* shared with the vanilla weapon */
         if (!Peek(record + d->offset, &now, 4)) { missing++; continue; }
         if (now == d->bytes) continue;
         if (g_hf->write(record + d->offset, &d->bytes, 4) != 0) { missing++; continue; }
-        if (!d->written) LOG("mod content: %s written directly (HellForge 0.3.0-beta refuses live edits of this record)", d->what);
+        if (!d->written) LOG("mod content: %s written directly (HellForge refuses live edits of this record): %08x -> %08x", d->what, now, d->bytes);
         d->written++;
         wrote++;
     }
@@ -286,6 +321,22 @@ static void ApplyStratagem(const char* name, const cJSON* values, int final, Tal
     if (!s) { if (final) { LOG("mod content: %s is not added by any mod this session; its %d value(s) skipped", name, count); t->missing += count; } return; }
     const Page* page = NULL;
     for (size_t i = 0; i < sizeof kPages / sizeof kPages[0] && !page; i++) if (!kPages[i].category && kPages[i].likeType == s->editor_like) page = &kPages[i];
+    /* a stratagem whose page this mod has no table for (the Beelzebub tanks take the Bastion's and the Maelstrom's) still takes its
+     * mission uses: the one field every stratagem's page has, StratagemDefinition +80, pointed at the stratagem itself */
+    static PageRow usesRow;
+    static Page usesPage;
+    if (!page)
+    {
+        int others = 0;
+        const cJSON* k;
+        cJSON_ArrayForEach(k, values) if (strcmp(k->string, "stratagem.max_uses")) others++;
+        if (others == 0)
+        {
+            usesRow = (PageRow){"stratagem.max_uses", "StratagemDefinition", s->editor_like, 0, 80, HF_TYPE_U32, 1, 1};
+            usesPage = (Page){"mission uses only", s->editor_like, NULL, NULL, &usesRow, 1};
+            page = &usesPage;
+        }
+    }
     if (!page)
     {
         if (final) { LOG("mod content: %s takes the page of stratagem type %llu, which this mod has no table for; its %d value(s) skipped", name,
@@ -361,7 +412,9 @@ static void ApplyWeapon(const char* category, const char* target, const cJSON* v
  * Burst replaces the first fire mode (auto): writing it into the third slot added burst as a third option. */
 #define LEGACY_CATEGORY "mod:alazynoob/ar23l_backport/assault_rifle_legacy"
 #define LEGACY_UNIT "alazynoob/ar23l_backport/assault_rifle_legacy"
-typedef struct { const char* key; const char* component; uint16_t offset; uint8_t type; } LegacyRow;
+/* kind: 0 a record of the weapon's own entity; 1 the round it fires (ProjectileSettings, from the weapon's ProjectileWeapon record);
+ * 2 that round's damage (DamageInfo, from the round's damage id). The 1.1 backport fires a round and damage of its own. */
+typedef struct { const char* key; const char* component; uint16_t offset; uint8_t type; uint8_t kind; } LegacyRow;
 static const LegacyRow kLegacy[] = {
     {"fire_mode.modes.1", "WeaponDataComponentData", 0x90, HF_TYPE_U32}, /* fire_modes[0], the first mode (auto) becomes burst; the slot the Legacy mod zeroed (2) stays off */
     {"weapon.fire_rate", "ProjectileWeaponComponentData", 0x04 + 1 * 4, HF_TYPE_F32}, /* fire_rate[1], the default slot */
@@ -370,7 +423,65 @@ static const LegacyRow kLegacy[] = {
     {"weapon.recoil_climb_vertical", "WeaponDataComponentData", 0x20, HF_TYPE_F32},
     {"weapon.recoil_drift_horizontal", "WeaponDataComponentData", 0x00, HF_TYPE_F32},
     {"weapon.recoil_drift_vertical", "WeaponDataComponentData", 0x04, HF_TYPE_F32},
+    {"damage.durable_damage", "DamageInfo", 8, HF_TYPE_I32, 2},
+    {"damage.ap_direct", "DamageInfo", 12, HF_TYPE_U32, 2},
+    {"damage.ap_slight", "DamageInfo", 16, HF_TYPE_U32, 2},
+    {"damage.ap_large", "DamageInfo", 20, HF_TYPE_U32, 2},
+    {"projectile.drag", "ProjectileSettings", 40, HF_TYPE_F32, 1},
+    /* the armory's two names for one field: LoadoutEntry +12 is "Trait 1" and also "Displayed armor penetration" (F8 lists both) */
+    {"presentation.traits.1", "LoadoutEntryComponentData", 12, HF_TYPE_U32},
+    {"presentation.armor_penetration", "LoadoutEntryComponentData", 12, HF_TYPE_U32},
 };
+
+/* ---- Giblett's Laser Bushwhacker and Laser DMR (giblett.laser-bushwhacker, giblett.laser-dmr), optional -------------------
+ * Beam weapons that are not stratagems, so ApplyStratagem has no page for them. Done by hand, the way the Legacy is: the weapon
+ * is found by its resource name; its handling (spread, sway) is a live edit on its own WeaponData record, and its beam damage
+ * is followed from the weapon: its BeamWeaponComponentData +0 is the beam type, that BeamSettings row +0x0C is a damage id,
+ * and that DamageInfo row is edited (shared with whatever else uses the id, as a stats file would). Nothing here needs the
+ * lasers: when one is not installed its values are skipped with one log line. */
+#define LASER_BUSHWHACKER_CATEGORY "mod:giblett/laser_bushwhacker/laser_bushwhacker"
+#define LASER_DMR_CATEGORY "mod:giblett/laser_dmr/laser_dmr"
+typedef struct { const char* key; const char* component; uint16_t offset; uint8_t type; uint8_t damage; } BeamRow;
+static const BeamRow kBeamRows[] = {
+    {"weapon.horizontal_spread", "WeaponDataComponentData", 0x54, HF_TYPE_F32, 0},
+    {"weapon.vertical_spread", "WeaponDataComponentData", 0x58, HF_TYPE_F32, 0},
+    {"weapon.sway", "WeaponDataComponentData", 0x68, HF_TYPE_F32, 0},
+    {"beam.damage.damage.standard_damage", "DamageInfo", 0x04, HF_TYPE_I32, 1},
+    {"beam.damage.damage.durable_damage", "DamageInfo", 0x08, HF_TYPE_I32, 1},
+    {"beam.damage.damage.stagger", "DamageInfo", 0x20, HF_TYPE_U32, 1},
+    {"beam.damage.damage.push_force", "DamageInfo", 0x24, HF_TYPE_U32, 1},
+};
+
+static void ApplyBeamWeapon(const char* unit, const cJSON* values, int final, Tally* t)
+{
+    int count = cJSON_GetArraySize(values);
+    uint64_t entity = g_hf->resource_hash(unit);
+    HfLiveValue probe;
+    HfField handling = {"WeaponDataComponentData", LAYOUT, 0x54, 4, HF_TYPE_F32, 0};
+    if (!entity || !g_hf->get_live(g_mod, entity, &handling, &probe))
+    {
+        /* never counted as waiting: a laser that is not installed must not hold up the other values */
+        if (final) { LOG("mod content: %s is not installed or not readable; its %d value(s) skipped", unit, count); t->missing += count; }
+        return;
+    }
+    if (!final) return;
+    uint64_t beam = 0, damage = 0;
+    int haveDamage = ReadU32("BeamWeaponComponentData", entity, 0, &beam) && beam && ReadU32("BeamSettings", beam, 0x0C, &damage) && damage;
+    if (haveDamage) LOG("mod content: %s beam type %llu, damage id %llu", unit, (unsigned long long)beam, (unsigned long long)damage);
+    const cJSON* v;
+    cJSON_ArrayForEach(v, values)
+    {
+        const BeamRow* use = NULL;
+        for (size_t i = 0; i < sizeof kBeamRows / sizeof kBeamRows[0]; i++) if (!strcmp(kBeamRows[i].key, v->string)) use = &kBeamRows[i];
+        if (!use || !cJSON_IsNumber(v)) { LOG("mod content: %s has no field %s; skipped", unit, v->string); t->missing++; continue; }
+        if (use->damage && !haveDamage) { LOG("mod content: %s beam damage is not readable; %s skipped", unit, use->key); t->missing++; continue; }
+        HfField field = {use->component, LAYOUT, use->offset, 4, use->type, 0};
+        HfValue hv = {use->type, v->valuedouble, 0};
+        uint64_t target_entity = use->damage ? damage : entity;
+        if (g_hf->set_live(g_mod, target_entity, &field, &hv, use->damage ? HF_LIVE_SHARED : 0)) { t->applied++; LOG("mod content: %s %s = %g", unit, use->key, v->valuedouble); }
+        else { t->refused++; LOG("mod content: %s %s = %g refused (%s)", unit, use->key, v->valuedouble, g_hf->last_log(g_mod)); }
+    }
+}
 
 static void TextStart(void);
 static void ApplyLegacy(const char* target, const cJSON* values, int final, Tally* t)
@@ -394,10 +505,27 @@ static void ApplyLegacy(const char* target, const cJSON* values, int final, Tall
         if (!use || !cJSON_IsNumber(v)) { LOG("mod content: %s has no field %s; skipped", target, v->string); t->missing++; continue; }
         HfField field = {use->component, LAYOUT, use->offset, 4, use->type, 0};
         double value = v->valuedouble;
+        uint64_t target_entity = entity;
+        if (use->kind >= 1)
+        {
+            uint64_t round = 0, damage = 0;
+            if (!ReadU32("ProjectileWeaponComponentData", entity, 0, &round) || !round) { LOG("mod content: Legacy round is not readable; %s skipped", use->key); t->missing++; continue; }
+            target_entity = round;
+            if (use->kind == 2)
+            {
+                if (!ReadU32("ProjectileSettings", round, 0x3C, &damage) || !damage) { LOG("mod content: Legacy damage is not readable; %s skipped", use->key); t->missing++; continue; }
+                target_entity = damage;
+            }
+        }
         if (!strcmp(use->key, "fire_mode.modes.1")) /* the file's value is the fire mode (3 = burst) */
         { HfLiveValue before; if (g_hf->get_live(g_mod, entity, &field, &before)) LOG("mod content: Legacy first fire mode was %g, setting %g (burst replaces auto)", before.now.number, value); }
         HfValue hv = {use->type, value, 0};
-        if (g_hf->set_live(g_mod, entity, &field, &hv, 0)) { t->applied++; LOG("mod content: Legacy %s = %g", use->key, value); }
+        if (g_hf->set_live(g_mod, target_entity, &field, &hv, use->kind ? HF_LIVE_SHARED : 0)) { t->applied++; LOG("mod content: Legacy %s = %g", use->key, value); }
+        else if (!use->kind && !strcmp(use->component, "LoadoutEntryComponentData") && QueueOwn(use->component, entity, use->offset, (uint32_t)value, "Legacy armory entry (set_live refused)"))
+        {
+            /* HellForge refuses a mod weapon's armory entry, so it is written to the entry's own record here; checked every second */
+            t->applied++; LOG("mod content: Legacy %s = %g refused by HellForge (%s); written directly to its own armory record", use->key, value, g_hf->last_log(g_mod));
+        }
         else { t->refused++; LOG("mod content: Legacy %s = %g refused (%s)", use->key, value, g_hf->last_log(g_mod)); }
     }
     TextStart();
@@ -551,10 +679,62 @@ static Tally Pass(int final)
             if (!cJSON_IsObject(target)) continue;
             if (!strcmp(category->string, "mod:giblett.scope-of-authority")) ApplyWeapon(category->string, target->string, target, final, &t);
             else if (!strcmp(category->string, LEGACY_CATEGORY)) ApplyLegacy(target->string, target, final, &t);
+            else if (!strcmp(category->string, LASER_BUSHWHACKER_CATEGORY) || !strcmp(category->string, LASER_DMR_CATEGORY)) ApplyBeamWeapon(category->string + 4, target, final, &t);
             else ApplyStratagem(category->string + 4, target, final, &t);
         }
     }
     return t;
+}
+
+/* ---- R-40 Sightliner's third-person reticle ------------------------------------------------------------------------
+ * Scope of Authority writes its own reticle for the Sightliner (and the rest of its weapon values) after the game has logged
+ * in, a few seconds after this mod's values go in; where it finds the template's value (4, the assault rifle reticle) it
+ * cannot tell this mod's 4 from an untouched one and sets 3 (no reticle). So this mod looks at the field every
+ * RETICLE_CHECK_SECONDS for RETICLE_WATCH_SECONDS and writes its own value again where the record holds another. Only the
+ * reticle is watched. */
+#define SIGHTLINER_ENTITY 0x41F2DEF484634B59ULL
+#define RETICLE_OFFSET 400u
+#define RETICLE_CHECK_SECONDS 10.0f
+#define RETICLE_WATCH_SECONDS 120.0f
+static int g_reticleWatch, g_reticleFixes;
+static uint32_t g_reticleWant;
+static float g_reticleLeft, g_reticleNext;
+
+static void ReticleStart(void)
+{
+    const cJSON* cat = g_values ? cJSON_GetObjectItemCaseSensitive(g_values, "mod:giblett.scope-of-authority") : NULL;
+    const cJSON* weapon = cat ? cJSON_GetObjectItemCaseSensitive(cat, "R-40 Sightliner") : NULL;
+    const cJSON* v = weapon ? cJSON_GetObjectItemCaseSensitive(weapon, "weapon.third_person_reticle") : NULL;
+    if (!cJSON_IsNumber(v)) return;
+    g_reticleWant = (uint32_t)v->valuedouble;
+    g_reticleLeft = RETICLE_WATCH_SECONDS;
+    g_reticleNext = RETICLE_CHECK_SECONDS;
+    g_reticleWatch = 1;
+    LOG("mod content: R-40 Sightliner reticle %u is checked every %g s for %g s (Scope of Authority sets its own after login)", g_reticleWant,
+        (double)RETICLE_CHECK_SECONDS, (double)RETICLE_WATCH_SECONDS);
+}
+
+static void ReticleTick(float dt)
+{
+    if (!g_reticleWatch) return;
+    g_reticleLeft -= dt;
+    g_reticleNext -= dt;
+    if (g_reticleNext <= 0.0f)
+    {
+        g_reticleNext = RETICLE_CHECK_SECONDS;
+        uint32_t record = 0, now = 0;
+        uintptr_t at = RecordAt(&kDirect[0], SIGHTLINER_ENTITY, &record); /* WeaponDataComponentData */
+        if (at && Peek(at + RETICLE_OFFSET, &now, 4) && now != g_reticleWant)
+        {
+            if (g_hf->write(at + RETICLE_OFFSET, &g_reticleWant, 4) == 0) { g_reticleFixes++; LOG("mod content: R-40 Sightliner reticle held %u, set back to %u", now, g_reticleWant); }
+            else LOG("mod content: R-40 Sightliner reticle held %u; writing %u was refused", now, g_reticleWant);
+        }
+    }
+    if (g_reticleLeft <= 0.0f)
+    {
+        g_reticleWatch = 0;
+        LOG("mod content: R-40 Sightliner reticle check finished (%d correction(s))", g_reticleFixes);
+    }
 }
 
 static void Attempt(void)
@@ -567,11 +747,13 @@ static void Attempt(void)
         g_directCount, t.refused, t.missing, check.waiting ? "; some were still not readable after waiting" : "");
     g_state = 2;
     if (g_directCount) DirectTick();
+    ReticleStart();
 }
 
 void ModContentTick(float dt)
 {
     TextTick(dt);
+    ReticleTick(dt);
     if (g_state == 2 && g_directCount)
     {
         g_directWait -= dt;

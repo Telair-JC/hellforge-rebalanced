@@ -6,9 +6,9 @@
       "damage.primary.ap_direct": 4,
       "damage.primary.ap_large": 4,
       "damage.primary.ap_slight": 4,
-      "damage.primary.durable_damage": 25,
+      "damage.primary.durable_damage": 30,
       "damage.primary.push_force": 15,
-      "damage.primary.standard_damage": 100,
+      "damage.primary.standard_damage": 90,
       "fire_rate.modes.x": 1200,
       "fire_rate.modes.z": 1200,
       "presentation.traits.1": 658390125,
@@ -184,7 +184,9 @@
       "weapon.recoil_drift_horizontal": 15,
       "weapon.recoil_drift_vertical": 40,
       "weapon.sway": 0.6,
-      "weapon.fire_rate": 540
+      "weapon.fire_rate": 540,
+      "weapon.horizontal_spread": 2,
+      "weapon.vertical_spread": 2
     },
     "AR/GL-21 One-Two": {
       "attachment.muzzle.8mm_muzzle_break.modifier.sway": 1,
@@ -577,7 +579,9 @@
       "weapon.recoil_climb_vertical": 8,
       "weapon.recoil_drift_horizontal": 12,
       "weapon.recoil_drift_vertical": 20,
-      "weapon.sway": 0.8
+      "weapon.sway": 0.8,
+      "weapon.horizontal_spread": 3,
+      "weapon.vertical_spread": 3
     },
     "M6C/SOCOM Pistol": {
       "damage.ap_direct": 3,
@@ -1298,7 +1302,9 @@
       "magazine.starting_magazines": 6,
       "projectile.drag": 0.5,
       "weapon.sway": 0.7,
-      "attachment.magazine.smg_9x20mm_top_mounted_extended_solvent.ergonomics_modifier": -10
+      "attachment.magazine.smg_9x20mm_top_mounted_extended_solvent.ergonomics_modifier": -10,
+      "weapon.horizontal_spread": 4,
+      "weapon.vertical_spread": 4
     },
     "SMG-32 Reprimand": {
       "attachment.muzzle.12mm_compensator.modifier.sway": 1,
@@ -1319,7 +1325,9 @@
       "weapon.recoil_climb_horizontal": 10,
       "weapon.recoil_climb_vertical": 56,
       "weapon.sway": 0.6,
-      "damage.push_force": 15
+      "damage.push_force": 15,
+      "weapon.horizontal_spread": 4,
+      "weapon.vertical_spread": 4
     },
     "SMG-37 Defender": {
       "attachment.magazine.smg_12x25mm_drum.magazine_capacity": 48,
@@ -1397,7 +1405,9 @@
       "weapon.sway": 0.8,
       "attachment.magazine.smg_flamer_drum_magazine.ergonomics_modifier": -20,
       "attachment.magazine.smg_flamer_extended_magazine.ergonomics_modifier": -10,
-      "weapon.ergonomics": 70
+      "weapon.ergonomics": 70,
+      "weapon.recoil_climb_vertical": 20,
+      "weapon.recoil_drift_vertical": 6
     },
     "SMG/FLAM-34 Stoker / underbarrel": {
       "damage.durable_damage": 3,
@@ -1503,6 +1513,11 @@
       "jump.takeoff_speed_alternate_stance": 2.8,
       "jump.vertical_launch_velocity": 50,
       "recharge.time": 9
+    },
+    "M-1000 Maxigun Backpack": {
+      "deposit.capacity": 1200,
+      "deposit.refill_amount": 600,
+      "deposit.start_amount": 1200
     },
     "SH-20 Ballistic Shield Backpack": {
       "entity.health": 2000
@@ -1693,6 +1708,10 @@
       "explosion.outer_radius": 6,
       "explosion.shockwave_radius": 7
     },
+    "Hulk and turret death blast": {
+      "explosion.outer_radius": 5,
+      "explosion.shockwave_radius": 6
+    },
     "Orbital 120mm HE Barrage (shell impact) #2": {
       "explosion.inner_radius": 5
     },
@@ -1831,7 +1850,7 @@
       "orbital.salvos": 5,
       "orbital.scatter": 25,
       "orbital.shells_per_salvo": 3,
-      "stratagem.cooldown": 70
+      "stratagem.cooldown": 60
     },
     "Orbital Walking Barrage": {
       "orbital.salvo_interval": 2,
@@ -1857,6 +1876,12 @@
     },
     "Eagle Strafing Run": {
       "stratagem.cooldown": 12
+    },
+    "TD-110 Maelstrom": {
+      "stratagem.max_uses": 1
+    },
+    "TD-220 Bastion MK XVI": {
+      "stratagem.max_uses": 1
     }
   },
   "throwables": {
@@ -2020,7 +2045,7 @@
   },
   "boosters": {
     "Surplus EAT Allocation": {
-      "stratagem.max_uses": 5
+      "stratagem.max_uses": 10
     },
     "Sample Scanner": {
       "booster.double_sample_chance": 0.5
@@ -2053,7 +2078,10 @@
       "difficulty.patrol_interval_illuminate": 100,
       "difficulty.patrol_cap_terminids": 40,
       "difficulty.patrol_cap_automatons": 35,
-      "difficulty.patrol_cap_illuminate": 45
+      "difficulty.patrol_cap_illuminate": 45,
+      "difficulty.despawn_start": 120,
+      "difficulty.patrol_gate": 110,
+      "difficulty.roaming_gate": 75
     },
     "9": {
       "difficulty.encounter_points": 600,
@@ -2063,7 +2091,10 @@
       "difficulty.patrol_interval_illuminate": 72,
       "difficulty.patrol_cap_terminids": 45,
       "difficulty.patrol_cap_automatons": 40,
-      "difficulty.patrol_cap_illuminate": 50
+      "difficulty.patrol_cap_illuminate": 50,
+      "difficulty.despawn_start": 130,
+      "difficulty.patrol_gate": 120,
+      "difficulty.roaming_gate": 80
     },
     "10": {
       "difficulty.encounter_points": 900,
@@ -2073,7 +2104,15 @@
       "difficulty.patrol_interval_illuminate": 60,
       "difficulty.patrol_cap_terminids": 55,
       "difficulty.patrol_cap_automatons": 50,
-      "difficulty.patrol_cap_illuminate": 60
+      "difficulty.patrol_cap_illuminate": 60,
+      "difficulty.despawn_start": 140,
+      "difficulty.patrol_gate": 130,
+      "difficulty.roaming_gate": 90
+    },
+    "11": {
+      "difficulty.despawn_start": 160,
+      "difficulty.patrol_gate": 150,
+      "difficulty.roaming_gate": 100
     }
   }
 }

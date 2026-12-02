@@ -65,14 +65,21 @@ exactly as F8 would.
 
 - **Needs** Giblett's Beelzebub pack, Scope of Authority and SkyeShade's Stratagem Compendium installed and enabled. Items whose mod isn't loaded are
   skipped and named in the log.
-- **AR-23L Liberator Legacy (optional):** AR-Liberator-Legacy backport by alazynoob. Its fire rate, sway, recoil and
-  and burst (it replaces the first fire mode, auto) are written as live edits on top of that mod's own stats, so they win whatever the load order
+- **Beelzebub's tanks:** the TD-330 Hyperion and TD-115 Cerberus (stratagems whose editor pages this mod has no table for) take only
+  `stratagem.max_uses` (1 here), written to the stratagem itself; any other key for them is skipped with a log line.
+- **AR-23L Liberator Legacy (optional):** AR-Liberator-Legacy backport by alazynoob (1.1 and later, which gives the rifle
+  its own round and damage). Its fire rate, sway, recoil, burst (it replaces the first fire mode, auto), the damage's
+  armor penetration (3 on direct, slight and large), its armory trait (Medium armor penetrating) and Durable damage (30) and its round's drag (0.2) are written as live
+  edits on top of that mod's own stats, so they win whatever the load order
   (keeping Rebalanced above it is still tidy). If the Legacy isn't installed, the values are skipped with one log line.
   It also replaces the Legacy's in-game description with one that matches the burst change: the mod finds the backport's
   description text in memory once at startup and writes the new text over it, then stops (one log line). If the text
   isn't found (a changed backport version), nothing is touched.
   Check `mod-local.titan-stun.log` for
-  `Legacy first fire mode` and `Legacy ... =` lines.
+  `Legacy first fire mode` and `Legacy ... =` lines (a `Legacy round/damage is not readable` line means the backport is an older version without its own round).
+- **Giblett's Laser Bushwhacker and Laser DMR (optional):** their beam damage (standard, durable, stagger, push force), spread and sway are
+  written as live edits by hand (the beam's damage is followed from the weapon: beam type, then its damage id). If a laser isn't installed its values
+  are skipped with one log line. Check `mod-local.titan-stun.log` for `beam type ... damage id ...` and `... = ...` lines.
 - **Your own `mod-stats.json`:** you no longer need it for these. You can leave it (F8 applies the same values on top,
   which is harmless) or back it up and remove the `mod:` entries. If you keep editing these items in F8, F8's values
   win for that session; copy them into `mod-content-stats.json` to make them part of the mod.
@@ -120,5 +127,11 @@ G-6 Frag: shrapnel count 35 -> 400 (game's own 35)
 
 ## Co-op
 
-Everyone needs this exact mod folder; HellForge compares every file in it, including `mod-content-stats.json`, so
-everyone gets the same mod-added weapon and stratagem values. Everyone also needs the same Giblett mods.
+HellForge matches this mod between players by its **co-op level** (`coopLevel` in `hellforge-mod.json`), not by its files,
+so friends on different 1.1.x releases can still play together as long as the level is the same. Everyone still needs
+the same Giblett mods. A friend who doesn't have the mod gets the host's copy through HellForge's MOD SYNC prompt, which links
+to this project's page (`url` in the manifest).
+
+**For maintainers:** raise `coopLevel` in any release that changes what other machines see or need: any edit to
+`hellforge-stats.json` or `mod-content-stats.json`, or to the code's behaviour. Leave it alone for README, documentation
+and patch-notes changes. Forgetting to raise it lets two players run the same level with different numbers.
