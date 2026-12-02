@@ -1,5 +1,23 @@
 {
   "format": 1,
+  "extended:r40-sightliner": {
+    "capacity": 10,
+    "starting_magazines": 2,
+    "magazines_from_supply": 4,
+    "spare_magazines": 4,
+    "ergonomics": -10,
+    "reload_duration": 3.5
+  },
+  "mod:giblett/rail_tank/railcannon": {
+    "giblett/rail_tank/railcannon": {
+      "stratagem.max_uses": 1
+    }
+  },
+  "mod:giblett/laser_tank/laser_tank": {
+    "giblett/laser_tank/laser_tank": {
+      "stratagem.max_uses": 1
+    }
+  },
   "mod:giblett.scope-of-authority": {
     "R-40 Sightliner": {
       "damage.demolition": 20,
@@ -26,9 +44,12 @@
       "reload.duration": 2,
       "weapon.capacity": 24,
       "weapon.ergonomics": 80,
-      "weapon.recoil_drift_vertical": 30,
-      "weapon.vertical_spread": 20,
-      "weapon.sway": 0.7
+      "weapon.recoil_drift_vertical": 24,
+      "weapon.vertical_spread": 5,
+      "weapon.sway": 0.7,
+      "weapon.horizontal_spread": 5,
+      "weapon.recoil_climb_vertical": 30,
+      "weapon.recoil_drift_horizontal": 20
     }
   },
   "mod:giblett/amw20_apex/apex": {
@@ -130,12 +151,19 @@
   },
   "mod:alazynoob/ar23l_backport/assault_rifle_legacy": {
     "alazynoob/ar23l_backport/assault_rifle_legacy": {
+      "damage.ap_direct": 3,
+      "damage.ap_large": 3,
+      "damage.ap_slight": 3,
+      "damage.durable_damage": 30,
       "fire_mode.modes.1": 3,
+      "presentation.armor_penetration": 3085090887,
+      "presentation.traits.1": 3085090887,
+      "projectile.drag": 0.2,
       "weapon.fire_rate": 1120,
       "weapon.sway": 0.5,
-      "weapon.recoil_climb_horizontal": 2,
+      "weapon.recoil_climb_horizontal": 4,
       "weapon.recoil_climb_vertical": 20,
-      "weapon.recoil_drift_horizontal": 5,
+      "weapon.recoil_drift_horizontal": 10,
       "weapon.recoil_drift_vertical": 15
     }
   },
@@ -146,6 +174,31 @@
       "orbital.shells_per_salvo": 5,
       "orbital.scatter": 25,
       "orbital.shell_interval": 0.5
+    }
+  },
+  "mod:skyeshade/hmg_sentry/hmg_sentry": {
+    "skyeshade/hmg_sentry/hmg_sentry": {
+      "stratagem.cooldown": 120,
+      "weapon.capacity": 150
+    }
+  },
+  "mod:giblett/laser_bushwhacker/laser_bushwhacker": {
+    "giblett/laser_bushwhacker/laser_bushwhacker": {
+      "beam.damage.damage.durable_damage": 10,
+      "beam.damage.damage.push_force": 0,
+      "beam.damage.damage.stagger": 10,
+      "beam.damage.damage.standard_damage": 60,
+      "weapon.horizontal_spread": 150,
+      "weapon.sway": 0.8
+    }
+  },
+  "mod:giblett/laser_dmr/laser_dmr": {
+    "giblett/laser_dmr/laser_dmr": {
+      "beam.damage.damage.durable_damage": 500,
+      "beam.damage.damage.standard_damage": 3000,
+      "weapon.horizontal_spread": 0.5,
+      "weapon.sway": 0.6,
+      "weapon.vertical_spread": 0.5
     }
   }
 }
